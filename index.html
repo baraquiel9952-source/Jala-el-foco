@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Jala el Foco</title>
+<meta name="description" content="Un cordon, un foco, y monstruos que se esconden en la oscuridad. Otro proyecto inutil pero se ve lindo.">
+<meta property="og:title" content="Jala el Foco">
+<meta property="og:description" content="Un cordon, un foco, y monstruos que se esconden en la oscuridad.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Jala el Foco">
+<meta name="twitter:description" content="Un cordon, un foco, y monstruos que se esconden en la oscuridad.">
+<meta name="twitter:image" content="preview.png">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icon-48.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0a0a10">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  html, body {
+    margin: 0; padding: 0; overflow: hidden;
+    background: #05050a; height: 100%; width: 100%;
+    touch-action: none; -webkit-user-select: none; user-select: none;
+    font-family: 'Press Start 2P', monospace;
+  }
+  canvas {
+    display: block; width: 100vw; height: 100vh;
+    cursor: grab; image-rendering: pixelated;
+  }
+  canvas.dragging { cursor: grabbing; }
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0,0,0,0.55) 100%);
+  }
+  #hint {
+    position: fixed; bottom: max(8%, calc(8% + env(safe-area-inset-bottom))); left: 0; right: 0;
+    text-align: center; pointer-events: none;
+    font-size: 12px; letter-spacing: 2px;
+    color: rgba(200, 210, 190, 0.75);
+    text-shadow: 0 0 8px rgba(140,200,120,0.5);
+    transition: opacity 0.8s ease;
+  }
+  #message {
+    position: fixed; bottom: max(6%, calc(6% + env(safe-area-inset-bottom))); left: 6%; right: 6%;
+    text-align: center; pointer-events: none;
+    color: rgba(235, 225, 200, 0.92);
+    text-shadow: 0 0 8px rgba(255,200,120,0.35);
+    opacity: 0; transition: opacity 0.6s ease;
+  }
+  #message .main { font-size: 13px; line-height: 1.8; letter-spacing: 1px; }
+  #message .sub { font-size: 9px; margin-top: 10px; opacity: 0.6; letter-spacing: 1px; }
+
+  #breakOverlay {
+    position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end; padding-bottom: 12%;
+    pointer-events: none; opacity: 0; transition: opacity 0.7s ease;
+    background: radial-gradient(ellipse at 50% 30%, rgba(20,10,5,0.0), rgba(0,0,0,0.5));
+  }
+  #breakOverlay.show { opacity: 1; pointer-events: auto; }
+  #breakOverlay p {
+    color: rgba(235,225,205,0.9); font-size: 11px; line-height: 2;
+    text-align: center; max-width: 86%; letter-spacing: 0.5px;
+    text-shadow: 0 0 8px rgba(255,180,100,0.25);
+  }
+  #changeBulbBtn {
+    margin-top: 22px; padding: 14px 22px;
+    background: transparent; color: rgba(235,225,205,0.95);
+    border: 2px solid rgba(200,190,165,0.7);
+    font-family: 'Press Start 2P', monospace; font-size: 11px; letter-spacing: 1px;
+    cursor: pointer; transition: background 0.2s ease, transform 0.1s ease;
+  }
+  #changeBulbBtn:hover { background: rgba(255,220,150,0.12); }
+  #changeBulbBtn:active { transform: scale(0.96); }
+
+  #stats {
+    position: fixed; top: max(14px, env(safe-area-inset-top)); right: 14px;
+    font-size: 8px; letter-spacing: 1px; color: rgba(200,195,180,0.45);
+    pointer-events: none; text-align: right; line-height: 1.6;
+  }
+  #captureBtn, #muteBtn {
+    position: fixed; top: max(14px, env(safe-area-inset-top));
+    width: 44px; height: 44px; border-radius: 4px;
+    background: rgba(20,18,24,0.4); border: 1.5px solid rgba(200,195,180,0.35);
+    color: rgba(220,215,200,0.8); font-size: 16px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: background 0.2s ease, transform 0.1s ease;
+  }
+  #captureBtn { left: 14px; }
+  #muteBtn { left: 66px; }
+  #captureBtn:hover, #muteBtn:hover { background: rgba(20,18,24,0.65); }
+  #captureBtn:active, #muteBtn:active { transform: scale(0.92); }
+
+  #splash {
+    position: fixed; inset: 0; background: #05050a;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50; transition: opacity 0.6s ease;
+  }
+  #splash span {
+    font-size: 12px; letter-spacing: 3px; color: rgba(200,210,190,0.6);
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="splash"><span>CARGANDO...</span></div>
+<div id="vignette"></div>
+<button id="captureBtn" title="Guardar imagen">&#128247;</button>
+<button id="muteBtn" title="Silenciar">&#128266;</button>
+<div id="stats">JALONES: 0<br>ROTAS: 0</div>
+<div id="hint">TIRA DE LA CUERDA SUAVE</div>
+<div id="message"><div class="main"></div><div class="sub"></div></div>
+<div id="breakOverlay">
+  <p id="breakText">ROMPER BOMBILLAS ES MUY DIVERTIDO (PERO CARO)<br>COMPRAR MAS<br>GRACIAS POR NO DEJARME EN LA OSCURIDAD</p>
+  <button id="changeBulbBtn">CAMBIAR BOMBILLA</button>
+</div>
+
+<script>
+const canvas = document.getElementById('scene');
+const ctx = canvas.getContext('2d');
+const hint = document.getElementById('hint');
+const messageEl = document.getElementById('message');
+const messageMain = messageEl.querySelector('.main');
+const messageSub = messageEl.querySelector('.sub');
+const breakOverlay = document.getElementById('breakOverlay');
+const changeBulbBtn = document.getElementById('changeBulbBtn');
+const statsEl = document.getElementById('stats');
+const captureBtn = document.getElementById('captureBtn');
+const muteBtn = document.getElementById('muteBtn');
+const breakText = document.getElementById('breakText');
+let muted = false;
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const splash = document.getElementById('splash');
+function vibrate(pattern) {
+  if (muted) return;
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+
+let W, H, DPR;
+const PIXEL_SCALE = 4;
+const bufCanvas = document.createElement('canvas');
+const bufCtx = bufCanvas.getContext('2d');
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+
+  bufCanvas.width = Math.max(1, Math.floor(W / PIXEL_SCALE));
+  bufCanvas.height = Math.max(1, Math.floor(H / PIXEL_SCALE));
+  bufCtx.setTransform(1 / PIXEL_SCALE, 0, 0, 1 / PIXEL_SCALE, 0, 0);
+}
+
+// ---------- Foco / cuerda (fisica de cuerda tipo verlet) ----------
+const bulb = { x: 0, y: 0, glassR: 26 };
+const ROPE_SEGMENTS = 9;
+let ropeNodes = [];
+const cord = {
+  baseLength: 0, segLen: 0,
+  dragging: false, dragOffsetX: 0, dragOffsetY: 0,
+  pullThreshold: 70
+};
+let isOn = false;
+let lightLevel = 0;
+let flash = 0;
+let flareTimer = 0;
+let flickerActive = false;
+let hintVisible = true;
+let pullCount = 0;
+let totalPulls = 0;
+let totalBreaks = 0;
+function nextBreakAtPull() {
+  const ranges = [[4, 7], [3, 6], [3, 5], [2, 4]];
+  const [lo, hi] = ranges[Math.min(totalBreaks, ranges.length - 1)];
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+let breakAtPull = nextBreakAtPull();
+let isBroken = false;
+
+function initRope() {
+  ropeNodes = [];
+  const segLen = cord.baseLength / ROPE_SEGMENTS;
+  cord.segLen = segLen;
+  const anchorY = bulb.y + bulb.glassR;
+  for (let i = 0; i <= ROPE_SEGMENTS; i++) {
+    const y = anchorY + i * segLen;
+    ropeNodes.push({ x: bulb.x, y, px: bulb.x, py: y, pinned: i === 0 });
+  }
+}
+
+// ---------- Luciernagas ----------
+const NUM_FIREFLIES = 22;
+const fireflies = [];
+for (let i = 0; i < NUM_FIREFLIES; i++) {
+  fireflies.push({
+    x: 0, y: 0,
+    r: 1.4 + Math.random() * 1.8, phase: Math.random() * Math.PI * 2,
+    speed: 0.15 + Math.random() * 0.25,
+    driftX: (Math.random() - 0.5) * 0.4, driftY: (Math.random() - 0.5) * 0.25,
+    twinkle: 0.6 + Math.random() * 0.4,
+    orbitRadius: 34 + Math.random() * 40,
+    orbitSpeed: 0.4 + Math.random() * 0.5,
+    orbitDir: Math.random() < 0.5 ? 1 : -1,
+    orbitPhase: Math.random() * Math.PI * 2,
+    attractionBias: 0.6 + Math.random() * 0.7,
+    approach: 0,
+    seeded: false
+  });
+}
+
+// ---------- Motas de polvo en el haz de luz ----------
+const NUM_MOTES = 26;
+const motes = [];
+for (let i = 0; i < NUM_MOTES; i++) {
+  motes.push({ x: 0, y: 0, speed: 6 + Math.random() * 10, phase: Math.random() * Math.PI * 2 });
+}
+
+// ---------- Monstruos que acechan en la oscuridad ----------
+const MONSTER_COUNT = 4;
+const monsters = [];
+for (let i = 0; i < MONSTER_COUNT; i++) {
+  monsters.push({
+    hideX: 0, hideY: 0, x: 0, y: 0,
+    approach: 0, bob: Math.random() * Math.PI * 2,
+    size: 18 + Math.random() * 10,
+    eyeColor: ['rgba(255,150,150,0.95)', 'rgba(255,220,120,0.95)', 'rgba(170,255,190,0.95)'][i % 3],
+    angleOffset: Math.random() * Math.PI * 2,
+    closeRadiusFactor: 0.26 + Math.random() * 0.14,
+    side: i % 2 === 0 ? 0.14 : 0.86,
+    boldUntil: 0
+  });
+}
+
+function layout() {
+  bulb.x = W / 2;
+  bulb.y = H * 0.30;
+  cord.baseLength = H * 0.28;
+  initRope();
+
+  for (const f of fireflies) {
+    if (!f.seeded) { f.x = Math.random() * W; f.y = Math.random() * H; f.seeded = true; }
+  }
+  for (const mo of motes) {
+    mo.x = bulb.x + (Math.random() - 0.5) * 140;
+    mo.y = bulb.y + Math.random() * H * 0.6;
+  }
+  for (const m of monsters) {
+    m.hideX = W * (m.side + (Math.random() - 0.5) * 0.04);
+    m.hideY = H * (0.66 + Math.random() * 0.14);
+    if (m.x === 0 && m.y === 0) { m.x = m.hideX; m.y = m.hideY; }
+  }
+}
+resize();
+layout();
+window.addEventListener('resize', () => { resize(); layout(); });
+
+// ---------- Mensajes satiricos ----------
+const onMessages = [
+  ["OTRO PROYECTO INUTIL", "PERO SE VE LINDO"],
+  ["ESTO NO RESUELVE NADA", "PERO SE SIENTE BIEN"],
+  ["FELICIDADES", "ACABAS DE PERDER 10 SEGUNDOS"],
+  ["NO TIENE PROPOSITO", "TU TAMPOCO HOY, ESTA BIEN"],
+  ["SI ESTO TUVIERA MONETIZACION", "SERIAS RICO"],
+  ["VIBE CODING A LAS 3 AM", "RESULTADO: ESTO"]
+];
+const rareMessages = [
+  ["ENCONTRASTE UN MENSAJE SECRETO", "NADIE MAS LO VA A VER, ES NUESTRO"],
+  ["ESTO DEBERIA SER UN NFT", "(NO, GRACIAS)"],
+  ["1 DE CADA 15 VE ESTO", "FELICIDADES SUPONGO"]
+];
+let messageTimer = null;
+function showMessage(main, sub, sticky) {
+  clearTimeout(messageTimer);
+  messageMain.textContent = main;
+  messageSub.textContent = sub || '';
+  messageEl.style.opacity = '1';
+  if (!sticky) messageTimer = setTimeout(() => { messageEl.style.opacity = '0'; }, 3200);
+}
+function updateStats() {
+  statsEl.innerHTML = `JALONES: ${totalPulls}<br>ROTAS: ${totalBreaks}`;
+}
+
+// ---------- Audio sintetizado (sin archivos externos) ----------
+let audioCtx = null, humOsc1, humOsc2, humGain;
+function ensureAudio() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    humGain = audioCtx.createGain();
+    humGain.gain.value = 0;
+    humGain.connect(audioCtx.destination);
+    humOsc1 = audioCtx.createOscillator();
+    humOsc1.type = 'sine'; humOsc1.frequency.value = 60;
+    humOsc1.connect(humGain);
+    humOsc2 = audioCtx.createOscillator();
+    humOsc2.type = 'sine'; humOsc2.frequency.value = 120;
+    const g2 = audioCtx.createGain(); g2.gain.value = 0.3;
+    humOsc2.connect(g2); g2.connect(humGain);
+    humOsc1.start(); humOsc2.start();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) { audioCtx = null; }
+}
+function noiseBurst(duration, filterType, filterFreq, gainPeak) {
+  if (!audioCtx || muted) return;
+  const size = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
+  const buffer = audioCtx.createBuffer(1, size, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < size; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / size);
+  const src = audioCtx.createBufferSource();
+  src.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = filterType; filter.frequency.value = filterFreq;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(gainPeak, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+  src.start();
+}
+function playCreak() { noiseBurst(0.18, 'bandpass', 500, 0.10); }
+function playClick() { noiseBurst(0.05, 'highpass', 1500, 0.16); }
+function playBreak() {
+  noiseBurst(0.4, 'highpass', 2000, 0.22);
+  for (let i = 0; i < 3; i++) {
+    setTimeout(() => {
+      if (!audioCtx || muted) return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'triangle'; o.frequency.value = 1800 + Math.random() * 1200;
+      g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.15);
+    }, i * 40);
+  }
+}
+function setHumTarget() {
+  if (!audioCtx) return;
+  const target = (isOn && !isBroken && !muted) ? 0.045 : 0;
+  humGain.gain.setTargetAtTime(target, audioCtx.currentTime, 0.4);
+}
+function updateMuteBtn() {
+  muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  muteBtn.title = muted ? 'Activar sonido' : 'Silenciar';
+}
+muteBtn.addEventListener('click', () => {
+  muted = !muted;
+  updateMuteBtn();
+  setHumTarget();
+});
+
+// ---------- Parpadeo tipo tubo fluorescente al encender ----------
+function doFlicker() {
+  if (reduceMotion) { lightLevel = 1; return; }
+  flickerActive = true;
+  const seq = [[50, 0.85], [40, 0.15], [70, 1], [35, 0.25], [140, 1]];
+  let t = 0;
+  seq.forEach(([dur, lvl]) => { setTimeout(() => { lightLevel = lvl; }, t); t += dur; });
+  setTimeout(() => { flickerActive = false; }, t);
+}
+
+// ---------- Paralaje sutil por puntero ----------
+let parallaxTargetX = 0, parallaxTargetY = 0, parallaxX = 0, parallaxY = 0;
+function updateParallax(e) {
+  if (reduceMotion) return;
+  const p = e.touches ? e.touches[0] : e;
+  if (!p) return;
+  parallaxTargetX = (p.clientX / W - 0.5) * 16;
+  parallaxTargetY = (p.clientY / H - 0.5) * 10;
+}
+window.addEventListener('mousemove', updateParallax);
+window.addEventListener('touchmove', updateParallax, { passive: true });
+
+// ---------- Interaccion ----------
+function pointerXY(e) {
+  const t = e.touches ? e.touches[0] : e;
+  return { x: t.clientX, y: t.clientY };
+}
+function tipNode() { return ropeNodes[ropeNodes.length - 1]; }
+function nearCord(px, py) {
+  const tip = tipNode();
+  const dx = px - tip.x, dy = py - tip.y;
+  return (dx * dx + dy * dy) < 62 * 62;
+}
+function startDrag(e) {
+  if (isBroken) return;
+  const p = pointerXY(e);
+  if (!nearCord(p.x, p.y)) return;
+  ensureAudio();
+  playCreak();
+  const tip = tipNode();
+  cord.dragging = true;
+  cord.dragOffsetX = p.x - tip.x;
+  cord.dragOffsetY = p.y - tip.y;
+  canvas.classList.add('dragging');
+  e.preventDefault();
+}
+function moveDrag(e) {
+  if (!cord.dragging) return;
+  const p = pointerXY(e);
+  const tip = tipNode();
+  let nx = p.x - cord.dragOffsetX;
+  let ny = p.y - cord.dragOffsetY;
+  nx = Math.max(bulb.x - 90, Math.min(bulb.x + 90, nx));
+  const anchorY = bulb.y + bulb.glassR;
+  ny = Math.max(anchorY + cord.baseLength * 0.6, Math.min(anchorY + cord.baseLength + H * 0.32, ny));
+  tip.x = nx; tip.y = ny;
+  e.preventDefault();
+}
+function endDrag() {
+  if (!cord.dragging) return;
+  cord.dragging = false;
+  canvas.classList.remove('dragging');
+  const tip = tipNode();
+  const anchorY = bulb.y + bulb.glassR;
+  const pulled = (tip.y - anchorY) - cord.baseLength;
+  if (pulled > cord.pullThreshold) toggleLight();
+}
+canvas.addEventListener('mousedown', startDrag);
+window.addEventListener('mousemove', moveDrag);
+window.addEventListener('mouseup', endDrag);
+canvas.addEventListener('touchstart', startDrag, { passive: false });
+window.addEventListener('touchmove', moveDrag, { passive: false });
+window.addEventListener('touchend', endDrag);
+
+function toggleLight() {
+  pullCount++; totalPulls++;
+  updateStats();
+  flash = 1;
+  playClick();
+  vibrate(15);
+  if (hintVisible) { hintVisible = false; hint.style.opacity = '0'; }
+
+  if (pullCount >= breakAtPull) { isOn = false; breakBulb(); return; }
+
+  isOn = !isOn;
+  setHumTarget();
+  if (isOn) {
+    doFlicker();
+    flareTimer = reduceMotion ? 0 : 1;
+    const useRare = Math.random() < 1 / 15;
+    const pool = useRare ? rareMessages : onMessages;
+    const m = pool[Math.floor(Math.random() * pool.length)];
+    showMessage(m[0], m[1] + '   ·   TIRA DE NUEVO PARA APAGAR', true);
+  } else {
+    showMessage('TIRA DE LA CUERDA SUAVE', '', false);
+  }
+}
+const breakMessages = [
+  ["ROMPER BOMBILLAS ES MUY DIVERTIDO (PERO CARO)", "COMPRAR MAS", "GRACIAS POR NO DEJARME EN LA OSCURIDAD"],
+  ["OOPS, SE FUE LA LUZ", "(OTRA VEZ)", "ESTO ES TOTALMENTE NORMAL Y ESPERADO"],
+  ["FELICIDADES, LA ROMPISTE", "TERCERA ESTA SEMANA", "EN SERIO, GRACIAS POR SEGUIR AQUI"],
+  ["EL FOCO RENUNCIO", "PIDE DISCULPAS POR EL INCONVENIENTE", "PERO NECESITA UN REEMPLAZO"]
+];
+function breakBulb() {
+  isBroken = true;
+  totalBreaks++;
+  updateStats();
+  messageEl.style.opacity = '0';
+  playBreak();
+  vibrate([40, 30, 60]);
+  setHumTarget();
+
+  const bm = breakMessages[Math.floor(Math.random() * breakMessages.length)];
+  breakText.innerHTML = `${bm[0]}<br>${bm[1]}<br>${bm[2]}`;
+
+  if (Math.random() < 0.5) {
+    const bold = monsters[Math.floor(Math.random() * monsters.length)];
+    bold.boldUntil = performance.now() + 1500;
+  } else {
+    for (const m of monsters) m.boldUntil = performance.now() + 700;
+  }
+  setTimeout(() => breakOverlay.classList.add('show'), 500);
+}
+changeBulbBtn.addEventListener('click', () => {
+  isBroken = false;
+  breakOverlay.classList.remove('show');
+  pullCount = 0;
+  breakAtPull = nextBreakAtPull();
+  isOn = false;
+  flash = 1;
+  initRope();
+  setHumTarget();
+  const sub = totalBreaks >= 2 ? 'ESTA SE VE MAS FRAGIL QUE LA ANTERIOR' : 'INTENTA NO ROMPERLA (OTRA VEZ)';
+  showMessage('BOMBILLA NUEVA INSTALADA', sub, false);
+});
+captureBtn.addEventListener('click', () => {
+  // tarjeta de resultado: la escena actual + stats superpuestas, para compartir
+  const out = document.createElement('canvas');
+  out.width = canvas.width; out.height = canvas.height;
+  const octx = out.getContext('2d');
+  octx.drawImage(canvas, 0, 0);
+  octx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const barH = 60;
+  octx.fillStyle = 'rgba(5,5,10,0.75)';
+  octx.fillRect(0, H - barH, W, barH);
+  octx.textAlign = 'center';
+  octx.fillStyle = 'rgba(235,225,205,0.95)';
+  octx.font = "12px 'Press Start 2P', monospace";
+  octx.fillText(`${totalPulls} JALONES · ${totalBreaks} ROTAS`, W / 2, H - barH / 2 + 3);
+  octx.font = "8px 'Press Start 2P', monospace";
+  octx.fillStyle = 'rgba(200,210,190,0.6)';
+  octx.fillText('JALA EL FOCO', W / 2, H - 14);
+
+  out.toBlob((blob) => {
+    if (!blob) return;
+    const file = new File([blob], 'jala-el-foco.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Jala el Foco' }).catch(() => {});
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'jala-el-foco.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    }
+  }, 'image/png');
+});
+
+// ---------- Fisica de la cuerda (verlet) ----------
+function updateRope(dt) {
+  const gravity = 900;
+  const damping = 0.985;
+  const lastIdx = ropeNodes.length - 1;
+  for (let i = 0; i < ropeNodes.length; i++) {
+    const n = ropeNodes[i];
+    if (n.pinned) { n.x = bulb.x; n.y = bulb.y + bulb.glassR; n.px = n.x; n.py = n.y; continue; }
+    if (cord.dragging && i === lastIdx) continue;
+    const vx = (n.x - n.px) * damping;
+    const vy = (n.y - n.py) * damping;
+    n.px = n.x; n.py = n.y;
+    n.x += vx;
+    n.y += vy + gravity * dt * dt;
+  }
+  for (let iter = 0; iter < 6; iter++) {
+    for (let i = 0; i < ropeNodes.length - 1; i++) {
+      const a = ropeNodes[i], b = ropeNodes[i + 1];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 0.0001;
+      const diff = (dist - cord.segLen) / dist;
+      const aFixed = a.pinned;
+      const bFixed = cord.dragging && (i + 1 === lastIdx);
+      if (aFixed && !bFixed) { b.x -= dx * diff; b.y -= dy * diff; }
+      else if (!aFixed && bFixed) { a.x += dx * diff; a.y += dy * diff; }
+      else if (!aFixed && !bFixed) {
+        a.x += dx * diff * 0.5; a.y += dy * diff * 0.5;
+        b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5;
+      }
+    }
+    ropeNodes[0].x = bulb.x; ropeNodes[0].y = bulb.y + bulb.glassR;
+  }
+}
+
+// ---------- Bucle de animacion ----------
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+
+  updateRope(dt);
+
+  if (!flickerActive) {
+    const target = isOn ? 1 : 0;
+    lightLevel += (target - lightLevel) * Math.min(dt * 4, 1);
+  }
+  flash = Math.max(0, flash - dt * 2.5);
+  flareTimer = Math.max(0, flareTimer - dt / 0.4);
+  parallaxX += (parallaxTargetX - parallaxX) * Math.min(1, dt * 3);
+  parallaxY += (parallaxTargetY - parallaxY) * Math.min(1, dt * 3);
+
+  draw(t / 1000, dt);
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bufCanvas, 0, 0, W, H);
+
+  requestAnimationFrame(frame);
+}
+
+function draw(time, dt) {
+  bufCtx.clearRect(0, 0, W, H);
+
+  const pxA = parallaxX * 0.35, pyA = parallaxY * 0.35;
+  const pxB = parallaxX * 0.85, pyB = parallaxY * 0.85;
+
+  // fondo
+  const bg = bufCtx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#0a0a10');
+  bg.addColorStop(1, '#050507');
+  bufCtx.fillStyle = bg;
+  bufCtx.fillRect(0, 0, W, H);
+
+  // vigas del techo (capa lejana, paralaje suave)
+  bufCtx.strokeStyle = `rgba(90,70,50,${0.10 + lightLevel * 0.15})`;
+  bufCtx.lineWidth = 3;
+  for (let i = 0; i < 3; i++) {
+    const y = H * (0.10 + i * 0.06) + pyA;
+    bufCtx.beginPath(); bufCtx.moveTo(0 + pxA, y); bufCtx.lineTo(W + pxA, y - 6); bufCtx.stroke();
+  }
+
+  // cajas / repisas (capa cercana, paralaje mas fuerte)
+  bufCtx.fillStyle = `rgba(120,95,60,${0.05 + lightLevel * 0.22})`;
+  bufCtx.fillRect(W * 0.06 + pxB, H * 0.62 + pyB, W * 0.18, H * 0.12);
+  bufCtx.fillRect(W * 0.72 + pxB, H * 0.55 + pyB, W * 0.16, H * 0.20);
+  bufCtx.fillRect(W * 0.10 + pxB, H * 0.78 + pyB, W * 0.30, H * 0.05);
+
+  // ---- monstruos que acechan (se acercan en la oscuridad, huyen con la luz) ----
+  const darkness = isBroken ? 1 : Math.max(0, 1 - lightLevel);
+  const nowMs = performance.now();
+  for (const m of monsters) {
+    const isBold = m.boldUntil && nowMs < m.boldUntil;
+    const target2 = darkness;
+    const rate = (target2 > m.approach) ? 0.8 : 1.6;
+    m.approach += (target2 - m.approach) * Math.min(1, rate * dt);
+    const effRadiusFactor = isBold ? m.closeRadiusFactor * 0.35 : m.closeRadiusFactor;
+    const sz = isBold ? m.size * 1.4 : m.size;
+    const closeX = bulb.x + Math.cos(m.angleOffset) * (W * effRadiusFactor);
+    const closeY = bulb.y + H * 0.26 + Math.sin(m.angleOffset) * 26;
+    m.x = m.hideX + (closeX - m.hideX) * m.approach;
+    m.y = m.hideY + (closeY - m.hideY) * m.approach + Math.sin(time * 1.6 + m.bob) * 2;
+
+    const bodyAlpha = darkness * (0.55 + 0.4 * m.approach);
+    if (bodyAlpha > 0.02) {
+      bufCtx.save();
+      bufCtx.globalAlpha = bodyAlpha;
+      bufCtx.fillStyle = 'rgba(46,26,58,0.95)';
+      bufCtx.beginPath();
+      bufCtx.ellipse(m.x, m.y, sz, sz * 0.78, 0, 0, Math.PI * 2);
+      bufCtx.fill();
+      bufCtx.strokeStyle = 'rgba(46,26,58,0.95)';
+      bufCtx.lineWidth = 2.5;
+      bufCtx.beginPath();
+      bufCtx.moveTo(m.x - sz * 0.3, m.y - sz * 0.6);
+      bufCtx.lineTo(m.x - sz * 0.5, m.y - sz * 1.2);
+      bufCtx.moveTo(m.x + sz * 0.3, m.y - sz * 0.6);
+      bufCtx.lineTo(m.x + sz * 0.5, m.y - sz * 1.2);
+      bufCtx.stroke();
+      bufCtx.restore();
+    }
+    const eyeAlpha = darkness * (0.75 + 0.25 * m.approach) * (0.8 + 0.2 * Math.sin(time * 4 + m.bob));
+    if (eyeAlpha > 0.02) {
+      bufCtx.save();
+      bufCtx.globalAlpha = Math.min(1, eyeAlpha);
+      for (const dx of [-sz * 0.32, sz * 0.32]) {
+        const ex = m.x + dx, ey = m.y - sz * 0.12;
+        const g = bufCtx.createRadialGradient(ex, ey, 0, ex, ey, 13);
+        g.addColorStop(0, m.eyeColor);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        bufCtx.fillStyle = g;
+        bufCtx.beginPath(); bufCtx.arc(ex, ey, 13, 0, Math.PI * 2); bufCtx.fill();
+        bufCtx.fillStyle = m.eyeColor;
+        bufCtx.beginPath(); bufCtx.arc(ex, ey, 3, 0, Math.PI * 2); bufCtx.fill();
+      }
+      bufCtx.restore();
+    }
+  }
+
+  // ---- luciernagas (orbitan el foco cuando esta encendido) ----
+  const attractionTarget = (!isBroken) ? Math.min(1, Math.max(0, (lightLevel - 0.1) / 0.7)) : 0;
+  for (const f of fireflies) {
+    f.approach += (attractionTarget * f.attractionBias - f.approach) * 0.03;
+    const pull = Math.min(1, Math.max(0, f.approach));
+
+    f.x += Math.sin(time * f.speed + f.phase) * f.driftX * (1 - pull * 0.8);
+    f.y += (Math.cos(time * f.speed * 0.8 + f.phase) * f.driftY - 0.03) * (1 - pull * 0.8);
+    if (f.y < -10) f.y = H + 10;
+    if (f.x < -10) f.x = W + 10;
+    if (f.x > W + 10) f.x = -10;
+
+    if (pull > 0.01) {
+      const ang = time * f.orbitSpeed * f.orbitDir + f.orbitPhase;
+      const orbitX = bulb.x + Math.cos(ang) * f.orbitRadius;
+      const orbitY = bulb.y + Math.sin(ang) * f.orbitRadius * 0.6;
+      f.x += (orbitX - f.x) * pull * 0.06;
+      f.y += (orbitY - f.y) * pull * 0.06;
+    }
+
+    const tw = f.twinkle * (0.5 + 0.5 * Math.sin(time * 2 + f.phase * 3));
+    const alpha = tw * (1 - lightLevel * 0.5) + pull * 0.3;
+    bufCtx.save();
+    bufCtx.globalAlpha = Math.min(1, Math.max(0, alpha));
+    const grad = bufCtx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 6);
+    grad.addColorStop(0, 'rgba(150,220,110,0.9)');
+    grad.addColorStop(1, 'rgba(150,220,110,0)');
+    bufCtx.fillStyle = grad;
+    bufCtx.beginPath(); bufCtx.arc(f.x, f.y, f.r * 6, 0, Math.PI * 2); bufCtx.fill();
+    bufCtx.fillStyle = '#d4f5b8';
+    bufCtx.beginPath(); bufCtx.arc(f.x, f.y, f.r, 0, Math.PI * 2); bufCtx.fill();
+    bufCtx.restore();
+  }
+
+  // ---- haz de luz volumetrico + resplandor + motas ----
+  if (lightLevel > 0.01 && !isBroken) {
+    const wobble = 1 + Math.sin(time * 1.3) * 0.03;
+    const topW = bulb.glassR * 1.3 * wobble;
+    const bottomW = W * 0.5 * wobble;
+    const bottomY = H * 0.95;
+    const beamGrad = bufCtx.createLinearGradient(bulb.x, bulb.y, bulb.x, bottomY);
+    beamGrad.addColorStop(0, `rgba(255,225,160,${0.30 * lightLevel})`);
+    beamGrad.addColorStop(1, 'rgba(255,225,160,0)');
+    bufCtx.fillStyle = beamGrad;
+    bufCtx.beginPath();
+    bufCtx.moveTo(bulb.x - topW / 2, bulb.y);
+    bufCtx.lineTo(bulb.x + topW / 2, bulb.y);
+    bufCtx.lineTo(bulb.x + bottomW / 2, bottomY);
+    bufCtx.lineTo(bulb.x - bottomW / 2, bottomY);
+    bufCtx.closePath();
+    bufCtx.fill();
+
+    const R = Math.max(W, H) * (0.32 + lightLevel * 0.12);
+    const glow = bufCtx.createRadialGradient(bulb.x, bulb.y, 0, bulb.x, bulb.y, R);
+    glow.addColorStop(0, `rgba(255,225,160,${0.32 * lightLevel})`);
+    glow.addColorStop(0.35, `rgba(255,200,120,${0.10 * lightLevel})`);
+    glow.addColorStop(1, 'rgba(255,200,120,0)');
+    bufCtx.fillStyle = glow;
+    bufCtx.fillRect(0, 0, W, H);
+
+    for (const mo of motes) {
+      mo.y -= mo.speed * dt;
+      mo.x += Math.sin(time * 0.6 + mo.phase) * 0.15;
+      if (mo.y < bulb.y) {
+        mo.y = bulb.y + H * 0.55 + Math.random() * H * 0.1;
+        mo.x = bulb.x + (Math.random() - 0.5) * 140;
+      }
+      const tt = (mo.y - bulb.y) / (H * 0.65);
+      const halfW = 14 + tt * (W * 0.28);
+      if (Math.abs(mo.x - bulb.x) < halfW) {
+        const a = lightLevel * (1 - tt * 0.6) * 0.5;
+        bufCtx.fillStyle = `rgba(255,235,200,${Math.max(0, a)})`;
+        bufCtx.fillRect(mo.x, mo.y, 1.5, 1.5);
+      }
+    }
+  }
+
+  // ---- alambre fijo del techo ----
+  bufCtx.strokeStyle = 'rgba(60,60,70,0.8)';
+  bufCtx.lineWidth = 2;
+  bufCtx.beginPath(); bufCtx.moveTo(bulb.x, 0); bufCtx.lineTo(bulb.x, bulb.y - bulb.glassR - 8); bufCtx.stroke();
+
+  bufCtx.fillStyle = '#3a3a44';
+  bufCtx.fillRect(bulb.x - 8, bulb.y - bulb.glassR - 10, 16, 12);
+
+  // ---- vidrio del foco ----
+  const glowStrength = isBroken ? 0 : lightLevel;
+  bufCtx.save();
+  if (glowStrength > 0.02) {
+    bufCtx.shadowColor = `rgba(255,220,150,${0.9 * glowStrength})`;
+    bufCtx.shadowBlur = 40 * glowStrength;
+  }
+  const glassGrad = bufCtx.createRadialGradient(bulb.x - 6, bulb.y - 6, 2, bulb.x, bulb.y, bulb.glassR);
+  if (isBroken) {
+    glassGrad.addColorStop(0, '#26221d');
+    glassGrad.addColorStop(1, '#0f0d0a');
+  } else if (glowStrength > 0.02) {
+    glassGrad.addColorStop(0, 'rgba(255,245,220,0.95)');
+    glassGrad.addColorStop(0.6, 'rgba(255,215,140,0.9)');
+    glassGrad.addColorStop(1, 'rgba(200,150,70,0.9)');
+  } else {
+    glassGrad.addColorStop(0, '#3a332a');
+    glassGrad.addColorStop(1, '#211c16');
+  }
+  bufCtx.fillStyle = glassGrad;
+  bufCtx.beginPath(); bufCtx.arc(bulb.x, bulb.y, bulb.glassR, 0, Math.PI * 2); bufCtx.fill();
+  bufCtx.restore();
+
+  // reflejo especular (vidrio real)
+  if (!isBroken) {
+    bufCtx.save();
+    bufCtx.globalAlpha = 0.45 + glowStrength * 0.25;
+    bufCtx.fillStyle = 'rgba(255,255,255,0.55)';
+    bufCtx.beginPath();
+    bufCtx.ellipse(bulb.x - 8, bulb.y - 10, 5, 3, -0.5, 0, Math.PI * 2);
+    bufCtx.fill();
+    bufCtx.restore();
+  }
+
+  if (isBroken) {
+    bufCtx.strokeStyle = 'rgba(10,9,7,0.9)';
+    bufCtx.lineWidth = 1.5;
+    const cracks = [[[-14,-10],[-3,2],[-10,14]], [[6,-16],[2,-2],[14,6]], [[-2,-2],[10,10],[6,18]]];
+    for (const c of cracks) {
+      bufCtx.beginPath();
+      bufCtx.moveTo(bulb.x + c[0][0], bulb.y + c[0][1]);
+      for (let i = 1; i < c.length; i++) bufCtx.lineTo(bulb.x + c[i][0], bulb.y + c[i][1]);
+      bufCtx.stroke();
+    }
+  } else {
+    bufCtx.strokeStyle = glowStrength > 0.5 ? 'rgba(255,255,255,0.9)' : 'rgba(180,140,90,0.7)';
+    bufCtx.lineWidth = 2;
+    bufCtx.beginPath();
+    bufCtx.moveTo(bulb.x - 8, bulb.y - 8);
+    bufCtx.lineTo(bulb.x, bulb.y + 6);
+    bufCtx.lineTo(bulb.x + 8, bulb.y - 8);
+    bufCtx.stroke();
+  }
+
+  bufCtx.strokeStyle = 'rgba(20,18,15,0.9)';
+  bufCtx.lineWidth = 2;
+  bufCtx.beginPath(); bufCtx.arc(bulb.x, bulb.y, bulb.glassR, 0, Math.PI * 2); bufCtx.stroke();
+
+  // ---- cuerda (polilinea a traves de los nodos verlet + textura trenzada) ----
+  bufCtx.strokeStyle = 'rgba(210,195,165,0.85)';
+  bufCtx.lineWidth = 2.5;
+  bufCtx.beginPath();
+  bufCtx.moveTo(ropeNodes[0].x, ropeNodes[0].y);
+  for (let i = 1; i < ropeNodes.length; i++) bufCtx.lineTo(ropeNodes[i].x, ropeNodes[i].y);
+  bufCtx.stroke();
+
+  bufCtx.save();
+  bufCtx.setLineDash([3, 3]);
+  bufCtx.strokeStyle = 'rgba(255,255,255,0.25)';
+  bufCtx.lineWidth = 1;
+  bufCtx.beginPath();
+  bufCtx.moveTo(ropeNodes[0].x, ropeNodes[0].y);
+  for (let i = 1; i < ropeNodes.length; i++) bufCtx.lineTo(ropeNodes[i].x, ropeNodes[i].y);
+  bufCtx.stroke();
+  bufCtx.restore();
+
+  const tip = tipNode();
+  bufCtx.fillStyle = '#e8dcc0';
+  bufCtx.beginPath(); bufCtx.arc(tip.x, tip.y, 9, 0, Math.PI * 2); bufCtx.fill();
+  bufCtx.strokeStyle = 'rgba(20,18,15,0.6)';
+  bufCtx.lineWidth = 1.5;
+  bufCtx.stroke();
+
+  // ---- destello tipo bengala al encender ----
+  if (flareTimer > 0.01) {
+    bufCtx.save();
+    bufCtx.globalAlpha = flareTimer;
+    bufCtx.strokeStyle = 'rgba(255,240,210,0.9)';
+    bufCtx.lineWidth = 2;
+    const len = 10 + (1 - flareTimer) * 26;
+    for (let a = 0; a < 4; a++) {
+      const ang = a * Math.PI / 4 + Math.PI / 8;
+      bufCtx.beginPath();
+      bufCtx.moveTo(bulb.x - Math.cos(ang) * len, bulb.y - Math.sin(ang) * len);
+      bufCtx.lineTo(bulb.x + Math.cos(ang) * len, bulb.y + Math.sin(ang) * len);
+      bufCtx.stroke();
+    }
+    bufCtx.restore();
+  }
+
+  if (flash > 0.01) {
+    bufCtx.fillStyle = `rgba(255,240,210,${flash * 0.25})`;
+    bufCtx.fillRect(0, 0, W, H);
+  }
+}
+
+requestAnimationFrame(frame);
+
+// ---------- Teclado (barra espaciadora / Enter simulan el jalon) ----------
+window.addEventListener('keydown', (e) => {
+  if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && !isBroken) {
+    e.preventDefault();
+    ensureAudio();
+    toggleLight();
+  }
+});
+
+// ---------- Splash de carga ----------
+document.fonts.ready.then(() => {
+  setTimeout(() => {
+    splash.style.opacity = '0';
+    setTimeout(() => splash.remove(), 650);
+  }, 250);
+}).catch(() => { splash.style.opacity = '0'; setTimeout(() => splash.remove(), 650); });
+
+// ---------- Service worker (offline) ----------
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
